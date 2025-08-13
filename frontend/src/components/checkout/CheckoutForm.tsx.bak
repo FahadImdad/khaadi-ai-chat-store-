@@ -1,0 +1,556 @@
+import React, { useState } from 'react';
+import { useCart } from '../../contexts/CartContext';
+import { useNavigate } from 'react-router-dom';
+import { ShoppingBag, ArrowLeft, X } from 'lucide-react';
+
+interface CheckoutFormData {
+  name: string;
+  address: string;
+  phone: string;
+  payment_method: string;
+  city?: string;
+  postal_code?: string;
+}
+
+interface OrderResponse {
+  order_id: string;
+  status: string;
+  message: string;
+}
+
+const PAYMENT_METHODS = [
+  { id: 'cod', label: 'Cash on Delivery', description: 'Pay when you receive your order' },
+  { id: 'card', label: 'Credit/Debit Card', description: 'Secure online payment' },
+];
+
+export const CheckoutForm: React.FC = () => {
+  const { cart, total, clearCart } = useCart();
+  const navigate = useNavigate();
+  const [formData, setFormData] = useState<CheckoutFormData>({
+    name: '',
+    address: '',
+    phone: '',
+    payment_method: 'cod',
+    city: '',
+    postal_code: ''
+  });
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  const handleInputChange = (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) => {
+    const { name, value } = e.target;
+    setFormData(prev => ({
+      ...prev,
+      [name]: value
+    }));
+  };
+
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setLoading(true);
+    setError(null);
+
+    try {
+      const response = await fetch('/api/agents/checkout', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+          ...formData,
+          cart: cart.map(item => item.product.sku)
+        }),
+      });
+
+      const data = await response.json() as OrderResponse;
+
+      if (!response.ok) {
+        throw new Error(data.message || 'Failed to place order');
+      }
+
+      clearCart();
+      navigate('/checkout/success', { 
+        state: { 
+          orderId: data.order_id,
+          message: data.message 
+        } 
+      });
+    } catch (error) {
+      console.error('Checkout error:', error);
+      setError(error instanceof Error ? error.message : 'An error occurred during checkout');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  return (
+    <div className="max-w-2xl mx-auto px-4 py-8">
+      <h2 className="text-2xl font-bold text-gray-900 mb-8">Checkout</h2>
+      <form onSubmit={handleSubmit} className="space-y-6">
+        <div className="space-y-4">
+          <div>
+            <label htmlFor="name" className="block text-sm font-medium text-gray-700">
+              Full Name
+            </label>
+            <input
+              type="text"
+              id="name"
+              name="name"
+              required
+              value={formData.name}
+              onChange={handleInputChange}
+              className="mt-1 block w-full rounded-md border-gray-300 shadow-sm focus:border-indigo-500 focus:ring-indigo-500"
+            />
+          </div>
+
+          <div>
+            <label htmlFor="address" className="block text-sm font-medium text-gray-700">
+              Address
+            </label>
+            <input
+              type="text"
+              id="address"
+              name="address"
+              required
+              value={formData.address}
+              onChange={handleInputChange}
+              className="mt-1 block w-full rounded-md border-gray-300 shadow-sm focus:border-indigo-500 focus:ring-indigo-500"
+            />
+          </div>
+
+          <div className="grid grid-cols-2 gap-4">
+            <div>
+              <label htmlFor="city" className="block text-sm font-medium text-gray-700">
+                City
+              </label>
+              <input
+                type="text"
+                id="city"
+                name="city"
+                value={formData.city}
+                onChange={handleInputChange}
+                className="mt-1 block w-full rounded-md border-gray-300 shadow-sm focus:border-indigo-500 focus:ring-indigo-500"
+              />
+            </div>
+
+            <div>
+              <label htmlFor="postal_code" className="block text-sm font-medium text-gray-700">
+                Postal Code
+              </label>
+              <input
+                type="text"
+                id="postal_code"
+                name="postal_code"
+                value={formData.postal_code}
+                onChange={handleInputChange}
+                className="mt-1 block w-full rounded-md border-gray-300 shadow-sm focus:border-indigo-500 focus:ring-indigo-500"
+              />
+            </div>
+          </div>
+
+          <div>
+            <label htmlFor="phone" className="block text-sm font-medium text-gray-700">
+              Phone Number
+            </label>
+            <input
+              type="tel"
+              id="phone"
+              name="phone"
+              required
+              value={formData.phone}
+              onChange={handleInputChange}
+              className="mt-1 block w-full rounded-md border-gray-300 shadow-sm focus:border-indigo-500 focus:ring-indigo-500"
+            />
+          </div>
+
+          <div>
+            <label htmlFor="payment_method" className="block text-sm font-medium text-gray-700">
+              Payment Method
+            </label>
+            <select
+              id="payment_method"
+              name="payment_method"
+              required
+              value={formData.payment_method}
+              onChange={handleInputChange}
+              className="mt-1 block w-full rounded-md border-gray-300 shadow-sm focus:border-indigo-500 focus:ring-indigo-500"
+            >
+              {PAYMENT_METHODS.map(method => (
+                <option key={method.id} value={method.id}>
+                  {method.label}
+                </option>
+              ))}
+            </select>
+          </div>
+        </div>
+
+        {error && (
+          <div className="rounded-md bg-red-50 p-4 mt-4">
+            <div className="flex">
+              <div className="flex-shrink-0">
+                <X className="h-5 w-5 text-red-400" />
+              </div>
+              <div className="ml-3">
+                <p className="text-sm font-medium text-red-800">{error}</p>
+              </div>
+            </div>
+          </div>
+        )}
+
+        <div className="flex justify-between items-center mt-6">
+          <button
+            type="button"
+            onClick={() => navigate(-1)}
+            className="flex items-center text-gray-600 hover:text-gray-800"
+          >
+            <ArrowLeft className="h-5 w-5 mr-1" />
+            Back
+          </button>
+
+          <button
+            type="submit"
+            disabled={loading}
+            className={`
+              flex items-center px-6 py-3 border border-transparent rounded-md shadow-sm text-base font-medium text-white
+              ${loading 
+                ? 'bg-gray-400 cursor-not-allowed' 
+                : 'bg-indigo-600 hover:bg-indigo-700'}
+            `}
+          >
+            {loading ? (
+              <>Processing...</>
+            ) : (
+              <>
+                <ShoppingBag className="h-5 w-5 mr-2" />
+                Place Order
+              </>
+            )}
+          </button>
+        </div>
+      </form>
+    </div>
+  );
+};
+  const { cart, total, clearCart } = useCart();
+  const navigate = useNavigate();
+  const [formData, setFormData] = useState<CheckoutFormData>({
+    name: '',
+    address: '',
+    phone: '',
+    payment_method: 'cod',
+    city: '',
+    postal_code: ''
+  });
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  const handleInputChange = (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) => {
+    const { name, value } = e.target;
+    setFormData(prev => ({
+      ...prev,
+      [name]: value
+    }));
+  };
+
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setLoading(true);
+    setError(null);
+
+    try {
+      const response = await fetch('/api/agents/checkout', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+          ...formData,
+          cart: cart.map(item => item.product.sku)
+        }),
+      });
+
+      const data = await response.json();
+
+      if (!response.ok) {
+        throw new Error(data.detail || 'Failed to place order');
+      }
+
+      clearCart();
+      navigate('/checkout/success', { 
+        state: { 
+          orderId: data.order_id,
+          message: data.message 
+        } 
+      });
+    } catch (error) {
+      console.error('Checkout error:', error);
+      setError(error instanceof Error ? error.message : 'An error occurred during checkout');
+    } finally {
+      setLoading(false);
+    }
+  };
+  const { cart, total, clearCart } = useCart();
+  const navigate = useNavigate();
+  const [formData, setFormData] = useState<CheckoutFormData>({
+    name: '',
+    address: '',
+    phone: '',
+    payment_method: 'cod',
+    city: '',
+    postal_code: ''
+  });
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setLoading(true);
+    setError(null);
+
+    try {
+      const response = await fetch('/api/agents/checkout', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+          ...formData,
+          cart: cart.map(item => item.product.sku)
+        }),
+      });
+
+      if (!response.ok) {
+        const errorData = await response.json();
+        throw new Error(errorData.detail || 'Failed to place order');
+      }
+
+      const data = await response.json();
+      clearCart();
+      navigate('/checkout/success', { 
+        state: { 
+          orderId: data.order_id,
+          message: data.message 
+        } 
+      });
+    } catch (err) {
+      console.error('Checkout error:', err);
+      setError(err instanceof Error ? err.message : 'An error occurred during checkout');
+    } finally {
+      setLoading(false);
+    }
+      
+      if (!response.ok) {
+        const errorData = await response.json();
+        throw new Error(errorData.detail || 'Failed to place order');
+
+      const data = await response.json();
+
+      if (!response.ok) {
+        throw new Error(data.error || 'Failed to process checkout');
+      }
+
+      clearCart();
+      // Navigate to success page or show success modal
+      navigate('/checkout/success', { state: { orderNumber: data.orderNumber } });
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'An error occurred during checkout');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleInputChange = (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => {
+    const { name, value } = e.target;
+    setFormData(prev => ({ ...prev, [name]: value }));
+  };
+
+  if (cart.length === 0) {
+    return (
+      <div className="min-h-screen bg-gray-50 flex flex-col items-center justify-center p-4">
+        <div className="text-center">
+          <ShoppingBag size={48} className="mx-auto text-gray-400 mb-4" />
+          <h2 className="text-2xl font-semibold text-gray-900 mb-2">Your cart is empty</h2>
+          <p className="text-gray-600 mb-4">Add some items to your cart to proceed with checkout</p>
+          <button
+            onClick={() => navigate('/')}
+            className="inline-flex items-center px-4 py-2 border border-transparent rounded-md shadow-sm text-sm font-medium text-white bg-black hover:bg-gray-800"
+          >
+            <ArrowLeft size={16} className="mr-2" />
+            Continue Shopping
+          </button>
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <div className="min-h-screen bg-gray-50">
+      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-12">
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-8">
+          {/* Checkout Form */}
+          <div>
+            <div className="bg-white p-6 rounded-lg shadow">
+              <h2 className="text-2xl font-semibold mb-6">Checkout</h2>
+              {error && (
+                <div className="mb-4 p-4 bg-red-50 border border-red-200 rounded-md">
+                  <div className="flex">
+                    <X className="h-5 w-5 text-red-400" />
+                    <p className="ml-3 text-sm text-red-700">{error}</p>
+                  </div>
+                </div>
+              )}
+              <form onSubmit={handleSubmit} className="space-y-6">
+                <div>
+                  <label htmlFor="name" className="block text-sm font-medium text-gray-700">
+                    Full Name
+                  </label>
+                  <input
+                    type="text"
+                    id="name"
+                    name="name"
+                    required
+                    value={formData.name}
+                    onChange={handleInputChange}
+                    className="mt-1 block w-full border border-gray-300 rounded-md shadow-sm py-2 px-3 focus:outline-none focus:ring-black focus:border-black"
+                  />
+                </div>
+
+                <div>
+                  <label htmlFor="phone" className="block text-sm font-medium text-gray-700">
+                    Phone Number
+                  </label>
+                  <input
+                    type="tel"
+                    id="phone"
+                    name="phone"
+                    required
+                    value={formData.phone}
+                    onChange={handleInputChange}
+                    className="mt-1 block w-full border border-gray-300 rounded-md shadow-sm py-2 px-3 focus:outline-none focus:ring-black focus:border-black"
+                  />
+                </div>
+
+                <div>
+                  <label htmlFor="address" className="block text-sm font-medium text-gray-700">
+                    Delivery Address
+                  </label>
+                  <textarea
+                    id="address"
+                    name="address"
+                    required
+                    value={formData.address}
+                    onChange={handleInputChange}
+                    rows={3}
+                    className="mt-1 block w-full border border-gray-300 rounded-md shadow-sm py-2 px-3 focus:outline-none focus:ring-black focus:border-black"
+                  />
+                </div>
+
+                <div className="grid grid-cols-2 gap-4">
+                  <div>
+                    <label htmlFor="city" className="block text-sm font-medium text-gray-700">
+                      City
+                    </label>
+                    <input
+                      type="text"
+                      id="city"
+                      name="city"
+                      value={formData.city}
+                      onChange={handleInputChange}
+                      className="mt-1 block w-full border border-gray-300 rounded-md shadow-sm py-2 px-3 focus:outline-none focus:ring-black focus:border-black"
+                    />
+                  </div>
+
+                  <div>
+                    <label htmlFor="postal_code" className="block text-sm font-medium text-gray-700">
+                      Postal Code
+                    </label>
+                    <input
+                      type="text"
+                      id="postal_code"
+                      name="postal_code"
+                      value={formData.postal_code}
+                      onChange={handleInputChange}
+                      className="mt-1 block w-full border border-gray-300 rounded-md shadow-sm py-2 px-3 focus:outline-none focus:ring-black focus:border-black"
+                    />
+                  </div>
+                </div>
+
+                <div>
+                  <label className="block text-sm font-medium text-gray-700 mb-2">
+                    Payment Method
+                  </label>
+                  <div className="space-y-2">
+                    {PAYMENT_METHODS.map((method) => (
+                      <label
+                        key={method.id}
+                        className="relative flex items-start p-4 cursor-pointer border rounded-lg hover:bg-gray-50"
+                      >
+                        <div className="min-w-0 flex-1 text-sm">
+                          <p className="font-medium text-gray-900">{method.label}</p>
+                          <p className="text-gray-500">{method.description}</p>
+                        </div>
+                        <div className="ml-3 flex items-center h-5">
+                          <input
+                            type="radio"
+                            name="payment_method"
+                            value={method.id}
+                            checked={formData.payment_method === method.id}
+                            onChange={handleInputChange}
+                            className="focus:ring-black h-4 w-4 text-black border-gray-300"
+                          />
+                        </div>
+                      </label>
+                    ))}
+                  </div>
+                </div>
+
+                <button
+                  type="submit"
+                  disabled={loading}
+                  className="w-full bg-black text-white py-3 px-4 rounded-md hover:bg-gray-800 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-black disabled:bg-gray-400 disabled:cursor-not-allowed"
+                >
+                  {loading ? 'Processing...' : 'Place Order'}
+                </button>
+              </form>
+            </div>
+          </div>
+
+          {/* Order Summary */}
+          <div>
+            <div className="bg-white p-6 rounded-lg shadow sticky top-6">
+              <h3 className="text-lg font-semibold mb-4">Order Summary</h3>
+              <div className="space-y-4">
+                {cart.map((item) => (
+                  <div key={`${item.product.id}-${item.selectedColor}-${item.selectedSize}`} className="flex items-center">
+                    <img
+                      src={item.product.image}
+                      alt={item.product.name}
+                      className="w-16 h-16 object-cover rounded"
+                    />
+                    <div className="ml-4 flex-1">
+                      <h4 className="font-medium">{item.product.name}</h4>
+                      <p className="text-sm text-gray-500">
+                        {item.selectedColor && `Color: ${item.selectedColor}`}
+                        {item.selectedSize && ` • Size: ${item.selectedSize}`}
+                      </p>
+                      <p className="text-sm text-gray-500">Qty: {item.quantity}</p>
+                    </div>
+                    <p className="font-medium">
+                      {item.product.currency} {(item.product.price * item.quantity).toLocaleString()}
+                    </p>
+                  </div>
+                ))}
+              </div>
+              <div className="border-t mt-6 pt-6">
+                <div className="flex justify-between text-base font-medium text-gray-900">
+                  <p>Total</p>
+                  <p>{cart[0]?.product.currency} {total.toLocaleString()}</p>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+};
